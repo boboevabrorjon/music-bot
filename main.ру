@@ -1,50 +1,41 @@
 import os
 import logging
 import glob
+import re
+import requests
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
 import yt_dlp
-from ytmusicapi import YTMusic
 
 logging.basicConfig(level=logging.INFO)
-
 TOKEN = os.getenv("BOT_TOKEN")
-ytmusic = YTMusic()
 
 def search_song(query):
-    # Роҳи 1: тавассути yt-dlp
+    # Роҳи 1: Google
     try:
-        ydl_opts = {
-            'quiet': True,
-            'no_warnings': True,
-            'default_search': 'ytsearch1',
-            'noplaylist': True,
-            'extractor_args': {'youtube': {'player_client': ['android']}},
-        }
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(query, download=False)
-            if info and 'entries' in info and info['entries']:
-                url = info['entries'][0].get('webpage_url')
-                if url:
-                    return url
+        headers = {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0'}
+        r = requests.get("https://www.google.com/search", params={"q": f"site:youtube.com/watch {query}", "num": "5"}, headers=headers, timeout=15)
+        m = re.findall(r"watch\?v=([a-zA-Z0-9_-]{11})", r.text)
+        if m:
+            return f"https://www.youtube.com/watch?v={m[0]}"
     except Exception as e:
-        logging.error(f"Search 1 error: {e}")
+        logging.error(f"Google error: {e}")
 
-    # Роҳи 2: тавассути YouTube Music
+    # Роҳи 2: DuckDuckGo
     try:
-        results = ytmusic.search(query, limit=1)
-        if results and 'videoId' in results[0]:
-            return f"https://www.youtube.com/watch?v={results[0]['videoId']}"
+        headers = {'User-Agent': 'Mozilla/5.0'}
+        r = requests.get("https://html.duckduckgo.com/html/", params={"q": f"site:youtube.com/watch {query}"}, headers=headers, timeout=15)
+        m = re.findall(r"watch\?v=([a-zA-Z0-9_-]{11})", r.text)
+        if m:
+            return f"https://www.youtube.com/watch?v={m[0]}"
     except Exception as e:
-        logging.error(f"Search 2 error: {e}")
-
+        logging.error(f"DDG error: {e}")
     return None
 
 def download_song(url):
     ydl_opts = {
         'format': 'bestaudio/best',
-        'extractor_args': {'youtube': {'player_client': ['android', 'ios', 'web']}},
-        'http_headers': {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36'},
+        'extractor_args': {'youtube': {'player_client': ['android', 'ios']}},
         'outtmpl': 'downloads/%(title)s.%(ext)s',
         'quiet': True,
         'no_warnings': True,
