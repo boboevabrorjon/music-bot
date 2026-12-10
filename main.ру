@@ -3,7 +3,7 @@ from flask import Flask
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 
-TOKEN = os.getenv("9116791934:AAH5zkRCw43TT2pqD4moGsN7p0jVC28-DlM")
+TOKEN = os.getenv("BOT_TOKEN")
 logging.basicConfig(level=logging.INFO)
 
 # Сайт барои Render - то ки порт кушода шавад
