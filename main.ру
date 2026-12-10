@@ -1,57 +1,79 @@
-import os, logging, threading, yt_dlp
-from flask import Flask
+import os
+import logging
+import glob
 from telegram import Update
-from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
+import yt_dlp
+from ytmusicapi import YTMusic
 
-TOKEN = os.getenv("BOT_TOKEN")
 logging.basicConfig(level=logging.INFO)
 
-# Сайт барои Render - то ки порт кушода шавад
-web = Flask(__name__)
-@web.route('/')
-def home():
-    return "Bot is running!"
+TOKEN = os.getenv("BOT_TOKEN")
+ytmusic = YTMusic()
 
-def run_web():
-    port = int(os.environ.get("PORT", 10000))
-    web.run(host="0.0.0.0", port=port)
+def search_song(query):
+    try:
+        results = ytmusic.search(query, filter="songs", limit=1)
+        if not results:
+            return None
+        video_id = results[0]["videoId"]
+        return f"https://www.youtube.com/watch?v={video_id}"
+    except Exception as e:
+        logging.error(f"Search error: {e}")
+        return None
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("🎵 Номи сурудро навиш, ман пурраашро мефиристам!")
-
-async def download_song(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.message.text.strip()
-    if query.startswith("/"):
-        return
-    msg = await update.message.reply_text(f"⏳ Ҷустуҷӯ дорам: {query} ...")
+def download_song(url):
     ydl_opts = {
         'format': 'bestaudio/best',
-   'extractor_args': {'youtube': {'player_client': ['android', 'ios']}},
-   'http_headers': {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36'},
-        'outtmpl': '%(title)s.%(ext)s',
-        'noplaylist': True,
+        'extractor_args': {'youtube': {'player_client': ['android', 'ios']}},
+        'http_headers': {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36'},
+        'outtmpl': 'downloads/%(title)s.%(ext)s',
         'quiet': True,
-        'postprocessors': [{'key': 'FFmpegExtractAudio','preferredcodec': 'mp3','preferredquality': '192'}],
+        'no_warnings': True,
     }
     try:
+        os.makedirs("downloads", exist_ok=True)
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(f"ytsearch1:{query}", download=True)
-            entry = info['entries'][0]
-            filename = ydl.prepare_filename(entry)
-            mp3_file = filename.rsplit('.', 1)[0] + '.mp3'
-            title = entry.get('title', query)
-        await msg.edit_text("📤 Мефиристам...")
-        with open(mp3_file, 'rb') as audio:
-            await update.message.reply_audio(audio=audio, title=title, performer=entry.get('uploader', ''))
-        os.remove(mp3_file)
-        await msg.delete()
+            info = ydl.extract_info(url, download=True)
+            title = info.get("title", "song")
+        files = glob.glob("downloads/*")
+        if not files:
+            return None, None
+        return files[0], title
     except Exception as e:
-        logging.error(e)
-        await msg.edit_text("❌ Наёфтам. Номи сурудро аниқтар навиш.")
+        logging.error(f"Download error: {e}")
+        return None, None
 
-if __name__ == '__main__':
-    threading.Thread(target=run_web, daemon=True).start()
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("🎵 Салом! Номи сурудро навиш, ман меёбам!")
+
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.message.text.strip()
+    await update.message.reply_text("🔍 Ҷустуҷӯ дорам...")
+    url = search_song(query)
+    if not url:
+        await update.message.reply_text("❌ Наёфтам. Номи сурудро аниқтар навиш.")
+        return
+    await update.message.reply_text("⬇️ Боргирӣ дорам...")
+    file_path, title = download_song(url)
+    if not file_path:
+        await update.message.reply_text("❌ Боргирӣ нашуд. Боз кӯшиш кун.")
+        return
+    try:
+        with open(file_path, 'rb') as f:
+            await update.message.reply_audio(audio=f, title=title)
+    except Exception as e:
+        logging.error(f"Send error: {e}")
+        await update.message.reply_text("❌ Фиристодан нашуд.")
+    finally:
+        try:
+            os.remove(file_path)
+        except:
+            pass
+
+if __name__ == "__main__":
     app = ApplicationBuilder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, download_song))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    print("Bot is running...")
     app.run_polling()
