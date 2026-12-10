@@ -1,23 +1,53 @@
-import requests
+import os
+import logging
+import yt_dlp
 from telegram import Update
-from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 
-TOKEN = "9116791934:AAH5zkRCw43TT2pqD4moGsN7p0jVC28-DlM"
+TOKEN = os.getenv("9116791934:AAH5zkRCw43TT2pqD4moGsN7p0jVC28-DlM")
+logging.basicConfig(level=logging.INFO)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Салом! Номи сурудро навиш 🎵")
+    await update.message.reply_text("🎵 Номи сурудро навиш, ман пурраашро мефиристам!")
 
-async def search_music(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.message.text
-    url = f"https://itunes.apple.com/search?term={query}&media=music&limit=5"
-    res = requests.get(url).json()
-    if not res['results']:
-        await update.message.reply_text("Наёфтам 😢")
+async def download_song(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.message.text.strip()
+    if query.startswith("/"):
         return
-    for song in res['results']:
-        await update.message.reply_audio(song['previewUrl'], title=song['trackName'], performer=song['artistName'], caption=f"🎵 {song['trackName']} - {song['artistName']}")
+    
+    msg = await update.message.reply_text(f"⏳ Ҷустуҷӯ дорам: {query} ...")
+    
+    ydl_opts = {
+        'format': 'bestaudio/best',
+        'outtmpl': '%(title)s.%(ext)s',
+        'noplaylist': True,
+        'quiet': True,
+        'postprocessors': [{
+            'key': 'FFmpegExtractAudio',
+            'preferredcodec': 'mp3',
+            'preferredquality': '192',
+        }],
+    }
+    
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(f"ytsearch1:{query}", download=True)
+            entry = info['entries'][0]
+            filename = ydl.prepare_filename(entry)
+            mp3_file = filename.rsplit('.', 1)[0] + '.mp3'
+            title = entry.get('title', query)
+        
+        await msg.edit_text("📤 Мефиристам...")
+        with open(mp3_file, 'rb') as audio:
+            await update.message.reply_audio(audio=audio, title=title, performer=entry.get('uploader', ''))
+        
+        os.remove(mp3_file)
+        await msg.delete()
+    except Exception as e:
+        logging.error(e)
+        await msg.edit_text("❌ Наёфтам. Боз кӯшиш кун, номи сурудро аниқтар навиш.")
 
-app = Application.builder().token(TOKEN).build()
+app = ApplicationBuilder().token(TOKEN).build()
 app.add_handler(CommandHandler("start", start))
-app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, search_music))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, download_song))
 app.run_polling()
