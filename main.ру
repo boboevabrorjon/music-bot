@@ -1,0 +1,23 @@
+import requests
+from telegram import Update
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
+
+TOKEN = "9116791934:AAH5zkRCw43TT2pqD4moGsN7p0jVC28-DlM"
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("Салом! Номи сурудро навиш 🎵")
+
+async def search_music(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.message.text
+    url = f"https://itunes.apple.com/search?term={query}&media=music&limit=5"
+    res = requests.get(url).json()
+    if not res['results']:
+        await update.message.reply_text("Наёфтам 😢")
+        return
+    for song in res['results']:
+        await update.message.reply_audio(song['previewUrl'], title=song['trackName'], performer=song['artistName'], caption=f"🎵 {song['trackName']} - {song['artistName']}")
+
+app = Application.builder().token(TOKEN).build()
+app.add_handler(CommandHandler("start", start))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, search_music))
+app.run_polling()
