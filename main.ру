@@ -12,20 +12,38 @@ TOKEN = os.getenv("BOT_TOKEN")
 ytmusic = YTMusic()
 
 def search_song(query):
+    # Роҳи 1: тавассути yt-dlp
     try:
-        results = ytmusic.search(query, filter="songs", limit=1)
-        if not results:
-            return None
-        video_id = results[0]["videoId"]
-        return f"https://www.youtube.com/watch?v={video_id}"
+        ydl_opts = {
+            'quiet': True,
+            'no_warnings': True,
+            'default_search': 'ytsearch1',
+            'noplaylist': True,
+            'extractor_args': {'youtube': {'player_client': ['android']}},
+        }
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(query, download=False)
+            if info and 'entries' in info and info['entries']:
+                url = info['entries'][0].get('webpage_url')
+                if url:
+                    return url
     except Exception as e:
-        logging.error(f"Search error: {e}")
-        return None
+        logging.error(f"Search 1 error: {e}")
+
+    # Роҳи 2: тавассути YouTube Music
+    try:
+        results = ytmusic.search(query, limit=1)
+        if results and 'videoId' in results[0]:
+            return f"https://www.youtube.com/watch?v={results[0]['videoId']}"
+    except Exception as e:
+        logging.error(f"Search 2 error: {e}")
+
+    return None
 
 def download_song(url):
     ydl_opts = {
         'format': 'bestaudio/best',
-        'extractor_args': {'youtube': {'player_client': ['android', 'ios']}},
+        'extractor_args': {'youtube': {'player_client': ['android', 'ios', 'web']}},
         'http_headers': {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36'},
         'outtmpl': 'downloads/%(title)s.%(ext)s',
         'quiet': True,
