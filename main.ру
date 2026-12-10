@@ -26,6 +26,8 @@ async def download_song(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = await update.message.reply_text(f"⏳ Ҷустуҷӯ дорам: {query} ...")
     ydl_opts = {
         'format': 'bestaudio/best',
+.   'extractor_args': {'youtube': {'player_client': ['android', 'ios']}},
+.   'http_headers': {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36'},
         'outtmpl': '%(title)s.%(ext)s',
         'noplaylist': True,
         'quiet': True,
