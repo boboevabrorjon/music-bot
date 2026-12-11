@@ -1,88 +1,23 @@
-import os
-import logging
-import glob
-import re
 import requests
 from telegram import Update
-from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
-import yt_dlp
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
 
-logging.basicConfig(level=logging.INFO)
-TOKEN = os.getenv("BOT_TOKEN")
-
-def search_song(query):
-    # Роҳи 1: Google
-    try:
-        headers = {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0'}
-        r = requests.get("https://www.google.com/search", params={"q": f"site:youtube.com/watch {query}", "num": "5"}, headers=headers, timeout=15)
-        m = re.findall(r"watch\?v=([a-zA-Z0-9_-]{11})", r.text)
-        if m:
-            return f"https://www.youtube.com/watch?v={m[0]}"
-    except Exception as e:
-        logging.error(f"Google error: {e}")
-
-    # Роҳи 2: DuckDuckGo
-    try:
-        headers = {'User-Agent': 'Mozilla/5.0'}
-        r = requests.get("https://html.duckduckgo.com/html/", params={"q": f"site:youtube.com/watch {query}"}, headers=headers, timeout=15)
-        m = re.findall(r"watch\?v=([a-zA-Z0-9_-]{11})", r.text)
-        if m:
-            return f"https://www.youtube.com/watch?v={m[0]}"
-    except Exception as e:
-        logging.error(f"DDG error: {e}")
-    return None
-
-def download_song(url):
-    ydl_opts = {
-        'format': 'bestaudio/best',
-        'extractor_args': {'youtube': {'player_client': ['android', 'ios']}},
-        'outtmpl': 'downloads/%(title)s.%(ext)s',
-        'quiet': True,
-        'no_warnings': True,
-    }
-    try:
-        os.makedirs("downloads", exist_ok=True)
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-            title = info.get("title", "song")
-        files = glob.glob("downloads/*")
-        if not files:
-            return None, None
-        return files[0], title
-    except Exception as e:
-        logging.error(f"Download error: {e}")
-        return None, None
+TOKEN = "9116791934:AAEXEy5Nwo9lyRCKpuz0lygdGdSN08-m7Xo"
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("🎵 Салом! Номи сурудро навиш, ман меёбам!")
+    await update.message.reply_text("Салом! Номи сурудро навиш 🎵")
 
-async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.message.text.strip()
-    await update.message.reply_text("🔍 Ҷустуҷӯ дорам...")
-    url = search_song(query)
-    if not url:
-        await update.message.reply_text("❌ Наёфтам. Номи сурудро аниқтар навиш.")
+async def search_music(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.message.text
+    url = f"https://itunes.apple.com/search?term={query}&media=music&limit=5"
+    res = requests.get(url).json()
+    if not res['results']:
+        await update.message.reply_text("Наёфтам 😢")
         return
-    await update.message.reply_text("⬇️ Боргирӣ дорам...")
-    file_path, title = download_song(url)
-    if not file_path:
-        await update.message.reply_text("❌ Боргирӣ нашуд. Боз кӯшиш кун.")
-        return
-    try:
-        with open(file_path, 'rb') as f:
-            await update.message.reply_audio(audio=f, title=title)
-    except Exception as e:
-        logging.error(f"Send error: {e}")
-        await update.message.reply_text("❌ Фиристодан нашуд.")
-    finally:
-        try:
-            os.remove(file_path)
-        except:
-            pass
+    for song in res['results']:
+        await update.message.reply_audio(song['previewUrl'], title=song['trackName'], performer=song['artistName'], caption=f"🎵 {song['trackName']} - {song['artistName']}")
 
-if __name__ == "__main__":
-    app = ApplicationBuilder().token(TOKEN).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-    print("Bot is running...")
-    app.run_polling()
+app = Application.builder().token(TOKEN).build()
+app.add_handler(CommandHandler("start", start))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, search_music))
+app.run_polling()
